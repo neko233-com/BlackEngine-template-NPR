@@ -1,3 +1,4 @@
+import "Logger.wang" as Logger;
 // NprDemo — deterministic NPR template wiring: load scene, render two yaw states, dump PNGs.
 
 import io;
@@ -74,9 +75,9 @@ pub fn RunDemo(verbose: bool) -> DemoReport {
     let stable = frame.FrameHash(imgAgain) == hashes.Get(0);
     let differ = hashes.Get(0) != hashes.Get(1);
     if (verbose) {
-        Io.Println("npr-template frames=2 spheres={sc.spheres.Len()} palette={pal.name} levels={totalBands}");
-        Io.Println("npr-template pixels={totalPixels} hits={totalHits} sphere_hits={totalSphere} floor_hits={totalFloor} outline_px={totalOutline} stable={stable} differ={differ}");
-        Io.Println("npr-template hash_a={hashes.Get(0)} hash_b={hashes.Get(1)}");
+        Logger.Info("npr-template frames=2 spheres={sc.spheres.Len()} palette={pal.name} levels={totalBands}");
+        Logger.Info("npr-template pixels={totalPixels} hits={totalHits} sphere_hits={totalSphere} floor_hits={totalFloor} outline_px={totalOutline} stable={stable} differ={differ}");
+        Logger.Info("npr-template hash_a={hashes.Get(0)} hash_b={hashes.Get(1)}");
     }
     return new DemoReport { ok: true, error: "", hashes: hashes, paths: paths, hashStable: stable, framesDiffer: differ, pixels: totalPixels, hits: totalHits, sphereHits: totalSphere, floorHits: totalFloor, outlinePixels: totalOutline, toonBands: totalBands, paletteName: pal.name };
 }
