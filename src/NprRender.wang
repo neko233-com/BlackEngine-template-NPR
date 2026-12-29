@@ -28,6 +28,18 @@ pub class RenderStats {
     toonBands: int64;
     rimPixels: int64;
     specPixels: int64;
+
+    fn RecordSample(kind: int32) {
+        self.pixels += 1;
+        if (kind == 0) { return; }
+        self.hits += 1;
+        if (kind == 1) { self.sphereHits += 1; }
+        else { self.floorHits += 1; }
+    }
+    fn RecordStyle(levels: int64, outlines: int64) {
+        self.toonBands = levels;
+        self.outlinePixels = outlines;
+    }
 }
 
 pub fn StatsNew() -> RenderStats {
@@ -176,7 +188,7 @@ fn OutlinePass(img: frame.Image, pal: Palette, stats: RenderStats, ids: List<int
         }
         y += 1;
     }
-    stats.outlinePixels = outlineCnt;
+    stats.RecordStyle(pal.levels, outlineCnt);
 }
 
 pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
@@ -185,7 +197,6 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
     const aspect = (w as float64) / (h as float64);
     const tanHalf = Math.Tan(0.62 * 0.5);
     const pal = PaletteFor(sc.palette);
-    stats.toonBands = pal.levels;
     const eyeX = Math.Sin(sc.yaw) * 4.2;
     const eyeY = 1.55;
     const eyeZ = Math.Cos(sc.yaw) * 4.2;
@@ -199,8 +210,9 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
     const ux = 0.0 * fz - rz * fy;
     const uy = rz * fx - rx * fz;
     const uz = rx * fy - 0.0 * fx;
-    const floorMat = new scene.Material { name: "floor", r: 0.46, g: 0.5, b: 0.68, metallic: 0.0, roughness: 0.9, emissive: 0.0 };
-    const floorDark = new scene.Material { name: "floor_dark", r: 0.32, g: 0.35, b: 0.52, metallic: 0.0, roughness: 0.9, emissive: 0.0 };
+    const floorTiles: List<scene.Material> = List.New();
+    floorTiles.Push(new scene.Material { name: "floor", r: 0.46, g: 0.5, b: 0.68, metallic: 0.0, roughness: 0.9, emissive: 0.0 });
+    floorTiles.Push(new scene.Material { name: "floor_dark", r: 0.32, g: 0.35, b: 0.52, metallic: 0.0, roughness: 0.9, emissive: 0.0 });
     var ids: List<int32> = List.New();
     var idInit: int32 = 0;
     while (idInit < w * h) { ids.Push(0); idInit += 1; }
@@ -209,7 +221,6 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
         const ndcY = 1.0 - 2.0 * ((y as float64) + 0.5) / (h as float64);
         var x: int64 = 0;
         while (x < w) {
-            stats.pixels += 1;
             const ndcX = 2.0 * ((x as float64) + 0.5) / (w as float64) - 1.0;
             const sx = ndcX * aspect * tanHalf;
             const sy = ndcY * tanHalf;
@@ -253,6 +264,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
                 si += 1;
             }
             const pixIdx = (y * w + x) as int32;
+            stats.RecordSample(hitKind);
             if (hitKind == 0) {
                 const sky = SkyGradient(pal, dy);
                 // deterministic sparse stars in the upper sky
@@ -262,20 +274,17 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
                 frame.Plot(img, x, y, frame.Red(col), frame.Green(col), frame.Blue(col));
                 ids.Set(pixIdx, 0);
             } else {
-                stats.hits += 1;
                 if (hitKind == 1) { ids.Set(pixIdx, hitIdx + 2); } else { ids.Set(pixIdx, 1); }
                 var nx = 0.0; var ny = 1.0; var nz = 0.0;
-                var mat = floorMat;
+                var mat = floorTiles.Get(0);
                 if (hitKind == 1) {
-                    stats.sphereHits += 1;
                     const s = sc.spheres.Get(hitIdx);
                     nx = (hx - s.x) / s.radius;
                     ny = (hy - s.y) / s.radius;
                     nz = (hz - s.z) / s.radius;
                     mat = s.mat;
                 } else {
-                    stats.floorHits += 1;
-                    if (Math.Sin(hx * 3.2) * Math.Sin(hz * 3.2) > 0.0) { mat = floorDark; }
+                    if (Math.Sin(hx * 3.2) * Math.Sin(hz * 3.2) > 0.0) { mat = floorTiles.Get(1); }
                 }
                 const vx = 0.0 - dx; const vy = 0.0 - dy; const vz = 0.0 - dz;
                 const col = ShadeNpr(mat, nx, ny, nz, vx, vy, vz, sc, pal);
@@ -283,7 +292,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
                 if (zNorm > 0.999) { zNorm = 0.999; }
                 // Depth is already nearest-hit selected analytically; write directly (PlotDepth rejects far floors at horizon).
                 const idx = (y * w + x) as int32;
-                img.depth.Set(idx, zNorm);
+                img.WriteDepth(idx, zNorm);
                 frame.Plot(img, x, y, frame.Red(col), frame.Green(col), frame.Blue(col));
             }
             x += 1;
