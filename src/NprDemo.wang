@@ -1,11 +1,11 @@
 import "Logger.wang" as Logger;
 // NprDemo — deterministic NPR template wiring: load scene, render two yaw states, dump PNGs.
 
-import io;
-import "Frame.wang" as frame;
-import "ImageIo.wang" as image_io;
-import "NprScene.wang" as scene;
-import "NprRender.wang" as render;
+import IoStreams;
+import "Frame.wang" as Frame;
+import "ImageIo.wang" as ImageIo;
+import "NprScene.wang" as NprSceneModule;
+import "NprRender.wang" as NprRenderModule;
 
 @Version("1")
 
@@ -29,15 +29,15 @@ pub class DemoReport {
 }
 
 pub fn RunDemo(verbose: bool) -> DemoReport {
-    const text = io.read_all("src/resources/default-scene.txt");
-    const parsed = scene.ParseScene(text);
+    const text = IoStreams.read_all("src/resources/default-scene.txt");
+    const parsed = NprSceneModule.ParseScene(text);
     if (!parsed.Ok) {
         return new DemoReport { ok: false, error: parsed.Error, hashes: List.New(), paths: List.New(), hashStable: false, framesDiffer: false, pixels: 0, hits: 0, sphereHits: 0, floorHits: 0, outlinePixels: 0, toonBands: 0, paletteName: "" };
     }
     const sc = parsed.Data;
-    const sc2 = scene.ParseScene(text).Data;
+    const sc2 = NprSceneModule.ParseScene(text).Data;
     sc2.yaw = sc.yaw + 0.55;
-    var states: List<scene.Scene> = List.New();
+    var states: List<NprSceneModule.Scene> = List.New();
     states.Push(sc);
     states.Push(sc2);
     var names: List<string> = List.New();
@@ -51,15 +51,15 @@ pub fn RunDemo(verbose: bool) -> DemoReport {
     var totalFloor: int64 = 0;
     var totalOutline: int64 = 0;
     var totalBands: int64 = 0;
-    const pal = render.PaletteFor(sc.palette);
+    const pal = NprRenderModule.PaletteFor(sc.palette);
     var k: int32 = 0;
     while (k < states.Len()) {
-        const img = frame.ImageNew(SHOT_W, SHOT_H);
-        const st = render.StatsNew();
-        render.Render(img, states.Get(k), st);
-        hashes.Push(frame.FrameHash(img));
+        const img = Frame.ImageNew(SHOT_W, SHOT_H);
+        const st = NprRenderModule.StatsNew();
+        NprRenderModule.Render(img, states.Get(k), st);
+        hashes.Push(Frame.FrameHash(img));
         const path = "build/shots/npr-" + names.Get(k) + ".png";
-        image_io.SavePng(img, path);
+        ImageIo.SavePng(img, path);
         paths.Push(path);
         totalPixels += st.pixels;
         totalHits += st.hits;
@@ -69,10 +69,10 @@ pub fn RunDemo(verbose: bool) -> DemoReport {
         totalBands = st.toonBands;
         k += 1;
     }
-    const imgAgain = frame.ImageNew(SHOT_W, SHOT_H);
-    const stAgain = render.StatsNew();
-    render.Render(imgAgain, states.Get(0), stAgain);
-    const stable = frame.FrameHash(imgAgain) == hashes.Get(0);
+    const imgAgain = Frame.ImageNew(SHOT_W, SHOT_H);
+    const stAgain = NprRenderModule.StatsNew();
+    NprRenderModule.Render(imgAgain, states.Get(0), stAgain);
+    const stable = Frame.FrameHash(imgAgain) == hashes.Get(0);
     const differ = hashes.Get(0) != hashes.Get(1);
     if (verbose) {
         Logger.Info("npr-template frames=2 spheres={sc.spheres.Len()} palette={pal.name} levels={totalBands}");

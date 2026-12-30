@@ -2,8 +2,8 @@
 // Toon diffuse bands, rim light, stepped highlight, screen-space outline pass.
 // Pure Wang, no GPU/FFI/globals. Time and style come from the scene + palette index.
 
-import "Frame.wang" as frame;
-import "NprScene.wang" as scene;
+import "Frame.wang" as Frame;
+import "NprScene.wang" as NprSceneModule;
 
 @Version("1")
 
@@ -50,18 +50,18 @@ pub fn PaletteFor(index: int64) -> Palette {
     if (index == 1) {
         return new Palette {
             name: "fantasy-forest", levels: 3,
-            skyTop: frame.PackRgb(20, 52, 72), skyBottom: frame.PackRgb(156, 206, 170),
-            floorA: frame.PackRgb(56, 104, 68), floorB: frame.PackRgb(74, 126, 82),
-            rim: frame.PackRgb(214, 255, 224), highlight: frame.PackRgb(255, 252, 222),
-            outline: frame.PackRgb(14, 34, 28)
+            skyTop: Frame.PackRgb(20, 52, 72), skyBottom: Frame.PackRgb(156, 206, 170),
+            floorA: Frame.PackRgb(56, 104, 68), floorB: Frame.PackRgb(74, 126, 82),
+            rim: Frame.PackRgb(214, 255, 224), highlight: Frame.PackRgb(255, 252, 222),
+            outline: Frame.PackRgb(14, 34, 28)
         };
     }
     return new Palette {
         name: "anime-sky", levels: 4,
-        skyTop: frame.PackRgb(24, 40, 96), skyBottom: frame.PackRgb(250, 190, 168),
-        floorA: frame.PackRgb(74, 82, 122), floorB: frame.PackRgb(96, 108, 152),
-        rim: frame.PackRgb(176, 236, 255), highlight: frame.PackRgb(255, 252, 236),
-        outline: frame.PackRgb(22, 18, 40)
+        skyTop: Frame.PackRgb(24, 40, 96), skyBottom: Frame.PackRgb(250, 190, 168),
+        floorA: Frame.PackRgb(74, 82, 122), floorB: Frame.PackRgb(96, 108, 152),
+        rim: Frame.PackRgb(176, 236, 255), highlight: Frame.PackRgb(255, 252, 236),
+        outline: Frame.PackRgb(22, 18, 40)
     };
 }
 
@@ -97,15 +97,15 @@ fn MixByte(a: int64, b: int64, t: float64) -> int64 {
 }
 
 fn BlendRgb(a: int64, b: int64, t: float64) -> int64 {
-    return frame.PackRgb(
-        MixByte(frame.Red(a), frame.Red(b), t),
-        MixByte(frame.Green(a), frame.Green(b), t),
-        MixByte(frame.Blue(a), frame.Blue(b), t)
+    return Frame.PackRgb(
+        MixByte(Frame.Red(a), Frame.Red(b), t),
+        MixByte(Frame.Green(a), Frame.Green(b), t),
+        MixByte(Frame.Blue(a), Frame.Blue(b), t)
     );
 }
 
 // Cel shading: base toon band + rim + stepped specular + emissive. Returns packed RGB.
-pub fn ShadeNpr(mat: scene.Material, nx: float64, ny: float64, nz: float64, vx: float64, vy: float64, vz: float64, sc: scene.Scene, pal: Palette) -> int64 {
+pub fn ShadeNpr(mat: NprSceneModule.Material, nx: float64, ny: float64, nz: float64, vx: float64, vy: float64, vz: float64, sc: NprSceneModule.Scene, pal: Palette) -> int64 {
     const nl = Math.Sqrt(nx * nx + ny * ny + nz * nz);
     var N_x = nx; var N_y = ny; var N_z = nz;
     if (nl > 0.000001) { N_x = nx / nl; N_y = ny / nl; N_z = nz / nl; }
@@ -131,10 +131,10 @@ pub fn ShadeNpr(mat: scene.Material, nx: float64, ny: float64, nz: float64, vx: 
     const lv = ToonLevel(diffuse, pal.levels);
     const f = BandFactor(lv, pal.levels);
     // Base colours are authored in display space for NPR art direction.
-    var col = frame.PackRgb((mat.r * 255.0 * f + 0.5) as int64, (mat.g * 255.0 * f + 0.5) as int64, (mat.b * 255.0 * f + 0.5) as int64);
+    var col = Frame.PackRgb((mat.r * 255.0 * f + 0.5) as int64, (mat.g * 255.0 * f + 0.5) as int64, (mat.b * 255.0 * f + 0.5) as int64);
     // Cool shadow tint on shadowed bands.
     if (lv < pal.levels - 1) {
-        col = BlendRgb(col, frame.PackRgb(36, 44, 86), 0.12);
+        col = BlendRgb(col, Frame.PackRgb(36, 44, 86), 0.12);
     }
     // Fresnel rim light (cel threshold).
     const rimAmount = 1.0 - ndotv;
@@ -148,7 +148,7 @@ pub fn ShadeNpr(mat: scene.Material, nx: float64, ny: float64, nz: float64, vx: 
     // Emissive glow (brightens toward warm white).
     if (mat.emissive > 0.0) {
         const e = Clampf(mat.emissive / 3.0, 0.0, 1.0);
-        col = BlendRgb(col, frame.PackRgb(255, 210, 130), e * 0.8);
+        col = BlendRgb(col, Frame.PackRgb(255, 210, 130), e * 0.8);
     }
     return col;
 }
@@ -160,8 +160,8 @@ fn SkyGradient(pal: Palette, ny: float64) -> int64 {
 
 // Screen-space outline pass: object-id silhouette edges (spheres against sky/floor/other spheres).
 // ids: 0 = sky, 1 = floor, 2+ = sphere index + 2.
-fn OutlinePass(img: frame.Image, pal: Palette, stats: RenderStats, ids: List<int32>) {
-    const src = frame.CopyRgb(img);
+fn OutlinePass(img: Frame.Image, pal: Palette, stats: RenderStats, ids: List<int32>) {
+    const src = Frame.CopyRgb(img);
     const w = img.w;
     const h = img.h;
     var outlineCnt: int64 = 0;
@@ -181,7 +181,7 @@ fn OutlinePass(img: frame.Image, pal: Palette, stats: RenderStats, ids: List<int
             if (id != idu && (id >= 2 || idu >= 2)) { edge = true; }
             if (id != idd && (id >= 2 || idd >= 2)) { edge = true; }
             if (edge) {
-                frame.Plot(img, x, y, frame.Red(pal.outline), frame.Green(pal.outline), frame.Blue(pal.outline));
+                Frame.Plot(img, x, y, Frame.Red(pal.outline), Frame.Green(pal.outline), Frame.Blue(pal.outline));
                 outlineCnt += 1;
             }
             x += 1;
@@ -191,7 +191,7 @@ fn OutlinePass(img: frame.Image, pal: Palette, stats: RenderStats, ids: List<int
     stats.RecordStyle(pal.levels, outlineCnt);
 }
 
-pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
+pub fn Render(img: Frame.Image, sc: NprSceneModule.Scene, stats: RenderStats) {
     const w = img.w;
     const h = img.h;
     const aspect = (w as float64) / (h as float64);
@@ -210,9 +210,9 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
     const ux = 0.0 * fz - rz * fy;
     const uy = rz * fx - rx * fz;
     const uz = rx * fy - 0.0 * fx;
-    const floorTiles: List<scene.Material> = List.New();
-    floorTiles.Push(new scene.Material { name: "floor", r: 0.46, g: 0.5, b: 0.68, metallic: 0.0, roughness: 0.9, emissive: 0.0 });
-    floorTiles.Push(new scene.Material { name: "floor_dark", r: 0.32, g: 0.35, b: 0.52, metallic: 0.0, roughness: 0.9, emissive: 0.0 });
+    const floorTiles: List<NprSceneModule.Material> = List.New();
+    floorTiles.Push(new NprSceneModule.Material { name: "floor", r: 0.46, g: 0.5, b: 0.68, metallic: 0.0, roughness: 0.9, emissive: 0.0 });
+    floorTiles.Push(new NprSceneModule.Material { name: "floor_dark", r: 0.32, g: 0.35, b: 0.52, metallic: 0.0, roughness: 0.9, emissive: 0.0 });
     var ids: List<int32> = List.New();
     var idInit: int32 = 0;
     while (idInit < w * h) { ids.Push(0); idInit += 1; }
@@ -271,7 +271,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
                 var col = sky;
                 const seed = ((x * 73856093 + y * 19349663) % 101);
                 if (seed == 0 && dy > 0.15) { col = pal.highlight; }
-                frame.Plot(img, x, y, frame.Red(col), frame.Green(col), frame.Blue(col));
+                Frame.Plot(img, x, y, Frame.Red(col), Frame.Green(col), Frame.Blue(col));
                 ids.Set(pixIdx, 0);
             } else {
                 if (hitKind == 1) { ids.Set(pixIdx, hitIdx + 2); } else { ids.Set(pixIdx, 1); }
@@ -293,7 +293,7 @@ pub fn Render(img: frame.Image, sc: scene.Scene, stats: RenderStats) {
                 // Depth is already nearest-hit selected analytically; write directly (PlotDepth rejects far floors at horizon).
                 const idx = (y * w + x) as int32;
                 img.WriteDepth(idx, zNorm);
-                frame.Plot(img, x, y, frame.Red(col), frame.Green(col), frame.Blue(col));
+                Frame.Plot(img, x, y, Frame.Red(col), Frame.Green(col), Frame.Blue(col));
             }
             x += 1;
         }
